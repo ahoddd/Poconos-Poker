@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>Vegas Hold'em</title>
+  <title>Vegas Hold'em v2</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
   <style>
     * {
@@ -42,6 +42,7 @@
       align-items: center;
       font-size: 12px;
       gap: 6px;
+      flex-wrap: wrap;
     }
     .pill {
       background: linear-gradient(135deg, #f1c40f, #b07d00);
@@ -216,6 +217,8 @@
       align-items: center;
       font-size: 12px;
       margin-bottom: 4px;
+      gap: 6px;
+      flex-wrap: wrap;
     }
     .hero-cards-row {
       display: flex;
@@ -280,12 +283,92 @@
       text-align: center;
       margin-top: 4px;
     }
+
+    /* Stats panel / XP / achievements */
+    .stats-panel {
+      margin-top: 6px;
+      border-radius: 10px;
+      padding: 6px 8px 8px;
+      background: rgba(0,0,0,0.32);
+      box-shadow: 0 1px 4px rgba(0,0,0,0.6);
+      font-size: 11px;
+    }
+    .stats-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 10px;
+      justify-content: space-between;
+      margin-bottom: 4px;
+    }
+    .stats-row div {
+      white-space: nowrap;
+    }
+    .xp-bar-wrapper {
+      margin-top: 2px;
+    }
+    .xp-label {
+      font-size: 11px;
+      margin-bottom: 3px;
+      opacity: 0.9;
+    }
+    .xp-bar {
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.12);
+      overflow: hidden;
+      box-shadow: inset 0 0 3px rgba(0,0,0,0.7);
+    }
+    .xp-bar-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #f1c40f, #e67e22);
+      transition: width 0.25s ease;
+    }
+    .achievements {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .ach-badge {
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 10px;
+      border: 1px dashed rgba(255,255,255,0.25);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      opacity: 0.5;
+    }
+    .ach-badge.unlocked {
+      opacity: 1;
+      border-style: solid;
+      background: linear-gradient(135deg, #f1c40f, #e67e22);
+      color: #241b00;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.7);
+    }
+    .streak-label {
+      font-weight: 600;
+    }
+    .streak-hot {
+      color: #e74c3c;
+    }
+    .streak-warm {
+      color: #f1c40f;
+    }
+    .streak-cool {
+      color: #3498db;
+    }
+    .streak-cold {
+      color: #95a5a6;
+    }
   </style>
 </head>
 <body>
 <div class="wrapper">
   <h1>Vegas Hold'em</h1>
-  <div class="subtitle">Classic single-player Texas Hold’em • Offline • No ads</div>
+  <div class="subtitle">Single-player Texas Hold’em • Offline • No ads • v2</div>
 
   <div class="top-info">
     <div class="pill secondary">
@@ -351,9 +434,31 @@
     </div>
   </div>
 
+  <div class="stats-panel">
+    <div class="stats-row">
+      <div>Hands: <span id="statHands">0</span></div>
+      <div>Wins: <span id="statWins">0</span></div>
+      <div>Win rate: <span id="statWinRate">0%</span></div>
+      <div>Best pot: <span id="statBigPot">$0</span></div>
+      <div>Streak: <span id="streakLabel" class="streak-label">Even</span></div>
+    </div>
+    <div class="xp-bar-wrapper">
+      <div class="xp-label">Level <span id="statLevel">1</span> • XP <span id="statXP">0</span></div>
+      <div class="xp-bar">
+        <div class="xp-bar-fill" id="xpBarFill"></div>
+      </div>
+    </div>
+    <div class="achievements">
+      <div class="ach-badge locked" id="achFirstWin">First Win</div>
+      <div class="ach-badge locked" id="achThreeStreak">3-Hand Heater</div>
+      <div class="ach-badge locked" id="achBigPot">Big Pot 500+</div>
+      <div class="ach-badge locked" id="achFlushPlus">Flush or Better</div>
+    </div>
+  </div>
+
   <div class="footer-note">
     Blinds auto-post. Simple call/fold betting each street.<br>
-    Play it like a chill home game vs two CPU grinders.
+    XP, streaks & achievements track your run like a mini-WSOP grind.
   </div>
 </div>
 
@@ -363,6 +468,24 @@
   const SMALL_BLIND = 10;
   const BIG_BLIND = 20;
   const NUM_DECKS = 2; // shoe
+
+  // --- STATS / PROGRESSION ---
+  const STATS_KEY = 'vegas_holdem_v2_stats';
+  let stats = {
+    handsPlayed: 0,
+    handsWon: 0,
+    biggestPotWon: 0,
+    totalChipsWon: 0,
+    totalChipsLost: 0,
+    streak: 0,       // + = wins in a row, - = losses in a row
+    xp: 0,
+    achievements: {
+      firstWin: false,
+      threeWinStreak: false,
+      bigPot500: false,
+      flushOrBetter: false
+    }
+  };
 
   // --- STATE ---
   let deck = [];
@@ -374,8 +497,9 @@
   let stage = 'idle'; // idle, preflop, flop, turn, river, showdown
   let bettingTurnCount = 0;
   let maxBetThisStreet = 0;
-  let heroIndex = 0; // always 0 (you)
+  let heroIndex = 0; // always "you"
   let handNumber = 0;
+  let heroStackBeforeHand = START_STACK;
 
   // DOM short-hands
   const bankrollDisplay = document.getElementById('bankrollDisplay');
@@ -408,6 +532,20 @@
   const callBtn = document.getElementById('callBtn');
   const nextHandBtn = document.getElementById('nextHandBtn');
   const rebuyBtn = document.getElementById('rebuyBtn');
+
+  // Stats DOM
+  const statHandsEl = document.getElementById('statHands');
+  const statWinsEl = document.getElementById('statWins');
+  const statWinRateEl = document.getElementById('statWinRate');
+  const statBigPotEl = document.getElementById('statBigPot');
+  const statLevelEl = document.getElementById('statLevel');
+  const statXPEl = document.getElementById('statXP');
+  const xpBarFill = document.getElementById('xpBarFill');
+  const streakLabelEl = document.getElementById('streakLabel');
+  const achFirstWinEl = document.getElementById('achFirstWin');
+  const achThreeStreakEl = document.getElementById('achThreeStreak');
+  const achBigPotEl = document.getElementById('achBigPot');
+  const achFlushPlusEl = document.getElementById('achFlushPlus');
 
   blindsDisplay.textContent = SMALL_BLIND + ' / ' + BIG_BLIND;
 
@@ -463,7 +601,6 @@
   // --- HAND EVALUATION ---
 
   function evaluateFive(cards) {
-    // Return {category, ranks[]} where higher is better
     const ranks = cards.map(c => c.rank).sort((a,b)=>b-a);
     const suits = cards.map(c => c.suit);
     const counts = {};
@@ -477,7 +614,6 @@
     let straightHigh = 0;
     const dedupRanks = [...new Set(ranks)].sort((a,b)=>b-a);
     if (dedupRanks.length >= 5) {
-      // Normal straight
       for (let i = 0; i <= dedupRanks.length - 5; i++) {
         let ok = true;
         for (let j = 0; j < 4; j++) {
@@ -492,7 +628,7 @@
           break;
         }
       }
-      // Wheel: A-5 straight
+      // Wheel: A-5
       if (!isStraight && dedupRanks.includes(14) &&
           dedupRanks.includes(5) &&
           dedupRanks.includes(4) &&
@@ -503,7 +639,6 @@
       }
     }
 
-    // Count types
     const countsArr = uniqueRanks.map(r => ({rank: r, count: counts[r]}));
     countsArr.sort((a,b) => {
       if (b.count !== a.count) return b.count - a.count;
@@ -555,9 +690,7 @@
   }
 
   function evaluateSeven(cards7) {
-    // choose 5 out of 7 by dropping 2
     let best = null;
-    let bestIndices = null;
     for (let i = 0; i < 7; i++) {
       for (let j = i+1; j < 7; j++) {
         const five = [];
@@ -568,11 +701,10 @@
         const score = evaluateFive(five);
         if (!best || compareScores(score, best) > 0) {
           best = score;
-          bestIndices = five;
         }
       }
     }
-    return {score: best, bestFive: bestIndices};
+    return {score: best};
   }
 
   function compareScores(a, b) {
@@ -617,17 +749,18 @@
       p.bet = 0;
       p.folded = false;
       p.contribution = 0;
+      p.lastHandLabel = '';
     });
     bettingTurnCount = 0;
     maxBetThisStreet = 0;
   }
 
-  function getActivePlayers() {
-    return players.filter(p => !p.folded && p.stack >= 0);
+  function getActiveNonFolded() {
+    return players.filter(p => !p.folded);
   }
 
-  function playerHasChips(p) {
-    return p.stack > 0 || p.bet > 0;
+  function getActivePlayersCount() {
+    return getActiveNonFolded().length;
   }
 
   // --- RENDERING ---
@@ -637,7 +770,6 @@
     heroStackLabel.textContent = '$' + players[heroIndex].stack.toFixed(0);
     heroContributionLabel.textContent = '$' + players[heroIndex].contribution.toFixed(0);
 
-    // Pot + stage
     potDisplay.textContent = '$' + pot.toFixed(0);
     stageShortLabel.textContent = stage.toUpperCase();
 
@@ -650,18 +782,15 @@
     else if (stage === 'showdown') stageText = 'Showdown: best hand wins the pot.';
     stageDisplay.textContent = stageText;
 
-    // Dealer button position (above the dealer seat)
-    const dealerSeatOffsets = ['70%', '15%', '85%']; // approximate
+    const dealerSeatOffsets = ['70%', '15%', '85%'];
     dealerButton.style.top = '6px';
     dealerButton.style.left = dealerSeatOffsets[dealerIndex] || '50%';
 
-    // Community cards
     communityRow.innerHTML = '';
     community.forEach(c => {
       communityRow.appendChild(createCardEl(c));
     });
 
-    // CPU players
     const cpu1 = players[1];
     const cpu2 = players[2];
 
@@ -673,7 +802,6 @@
     renderTagsForPlayer(cpu1, player1Tags, 1);
     renderTagsForPlayer(cpu2, player2Tags, 2);
 
-    // CPU cards
     player1Cards.innerHTML = '';
     player2Cards.innerHTML = '';
 
@@ -689,13 +817,11 @@
       else player2Cards.appendChild(createBackEl());
     });
 
-    // Hero cards
     heroCardsRow.innerHTML = '';
     players[heroIndex].cards.forEach(c => {
       heroCardsRow.appendChild(createCardEl(c));
     });
 
-    // Table glow
     if (stage === 'showdown') {
       tableEl.style.boxShadow =
         '0 3px 12px rgba(0,0,0,0.8), inset 0 0 18px rgba(241,196,15,0.8)';
@@ -785,14 +911,14 @@
       callBtn.disabled = true;
       nextHandBtn.disabled = false;
     } else {
-      // active betting street
       newHandBtn.disabled = true;
       nextHandBtn.disabled = true;
       const hero = players[heroIndex];
       const toCall = maxBetThisStreet - hero.bet;
-      foldBtn.disabled = hero.folded || !heroHasAction();
-      callBtn.disabled = hero.folded || !heroHasAction();
-      if (!hero.folded) {
+      const canAct = heroHasAction();
+      foldBtn.disabled = !canAct;
+      callBtn.disabled = !canAct;
+      if (canAct) {
         if (toCall <= 0) callBtn.textContent = 'Check';
         else callBtn.textContent = 'Call ' + toCall;
       }
@@ -811,22 +937,25 @@
   function startNewHand() {
     if (players[heroIndex].stack <= 0) {
       setStatus('You are out of chips. Rebuy to keep playing.', 'lose');
+      heroInfoLabel.textContent = 'Tap "Rebuy" to reset to $2,000.';
       return;
     }
     if (deck.length < 30) {
       initDeck();
+      heroInfoLabel.textContent = 'New shoe shuffled. Fresh run. 🔄';
+    } else {
+      heroInfoLabel.textContent = 'New hand. Good luck. 🍀';
     }
 
     handNumber++;
+    heroStackBeforeHand = players[heroIndex].stack;
     resetHandState();
     stage = 'preflop';
     stageShortLabel.textContent = 'PREFLOP';
-    setStatus('New hand. Good luck 🍀', '');
+    setStatus('Blinds posted. Cards coming in.', '');
 
-    // Rotate dealer
     dealerIndex = (dealerIndex + 1) % players.length;
 
-    // Post blinds
     const sbIndex = (dealerIndex + 1) % players.length;
     const bbIndex = (dealerIndex + 2) % players.length;
 
@@ -834,18 +963,18 @@
     postBlind(bbIndex, BIG_BLIND);
     maxBetThisStreet = BIG_BLIND;
 
-    // Deal 2 cards to each player
     players.forEach(p => {
       p.cards = [dealCard(), dealCard()];
     });
 
-    // First to act is player after big blind
     currentPlayerIndex = (bbIndex + 1) % players.length;
+    while (players[currentPlayerIndex].folded) {
+      currentPlayerIndex = (currentPlayerIndex + 1) % players.length;
+    }
     bettingTurnCount = 0;
 
     renderAll(false);
     setButtonsForStage();
-    heroInfoLabel.textContent = 'Blinds auto-posted. Make your decision.';
     setTimeout(processCPUTurnsIfNeeded, 450);
   }
 
@@ -859,13 +988,11 @@
   }
 
   function advanceStageOrShowdown() {
-    // Reset bets for next street
     players.forEach(p => p.bet = 0);
     maxBetThisStreet = 0;
     bettingTurnCount = 0;
 
     if (stage === 'preflop') {
-      // Deal flop: 3 cards
       community = [dealCard(), dealCard(), dealCard()];
       stage = 'flop';
     } else if (stage === 'flop') {
@@ -880,7 +1007,6 @@
       return;
     }
 
-    // Next street betting: first active player after dealer
     currentPlayerIndex = (dealerIndex + 1) % players.length;
     while (players[currentPlayerIndex].folded) {
       currentPlayerIndex = (currentPlayerIndex + 1) % players.length;
@@ -894,8 +1020,7 @@
 
   function nextTurn() {
     bettingTurnCount++;
-    if (bettingTurnCount >= getActivePlayers().length) {
-      // Betting round done
+    if (bettingTurnCount >= getActivePlayersCount()) {
       advanceStageOrShowdown();
       return;
     }
@@ -909,14 +1034,6 @@
     setTimeout(processCPUTurnsIfNeeded, 450);
   }
 
-  function getActiveNonFolded() {
-    return players.filter(p => !p.folded);
-  }
-
-  function getActivePlayersCount() {
-    return getActiveNonFolded().length;
-  }
-
   // --- PLAYER ACTIONS ---
 
   function heroFold() {
@@ -927,7 +1044,6 @@
     setButtonsForStage();
 
     if (getActivePlayersCount() === 1) {
-      // everyone else folded, award pot
       awardPotToRemaining();
       return;
     }
@@ -939,7 +1055,6 @@
     const hero = players[heroIndex];
     const toCall = maxBetThisStreet - hero.bet;
     if (toCall <= 0) {
-      // check
       setStatus('You check.', '');
     } else {
       const callAmt = Math.min(toCall, hero.stack);
@@ -964,29 +1079,24 @@
       return;
     }
     const toCall = maxBetThisStreet - p.bet;
-
-    // Simple heuristic
     const strength = estimateHandStrengthPreOrPost(p);
     let willCall = false;
 
     if (stage === 'preflop') {
-      if (strength >= 0.75) willCall = true;          // strong hands
+      if (strength >= 0.75) willCall = true;
       else if (strength >= 0.45) willCall = toCall <= BIG_BLIND;
       else willCall = toCall === 0 && strength >= 0.3;
     } else {
-      // postflop
       if (strength >= 0.8) willCall = true;
       else if (strength >= 0.55) willCall = toCall <= BIG_BLIND;
       else willCall = toCall === 0 && strength >= 0.35;
     }
 
     if (!willCall && toCall > 0) {
-      // fold
       p.folded = true;
       return;
     }
 
-    // Call or check
     if (toCall > 0) {
       const callAmt = Math.min(toCall, p.stack);
       p.stack -= callAmt;
@@ -997,22 +1107,20 @@
   }
 
   function estimateHandStrengthPreOrPost(player) {
-    // Very rough heuristic between 0 and 1
     const all = [...player.cards, ...community];
     if (all.length >= 5) {
       const evalRes = evaluateSeven(all);
-      const cat = evalRes.score.category; // 0..8
+      const cat = evalRes.score.category;
       return (cat + 1) / 9;
     } else {
-      // preflop: based on hole cards only
       const [c1, c2] = player.cards;
-      let score = 0;
       if (!c1 || !c2) return 0.3;
       const r1 = c1.rank;
       const r2 = c2.rank;
       const high = Math.max(r1,r2);
       const low = Math.min(r1,r2);
 
+      let score = 0;
       if (r1 === r2) {
         score += 0.5 + (high - 2) / 20;
       }
@@ -1033,7 +1141,6 @@
       setButtonsForStage();
       return;
     }
-    // CPU's turn
     setTimeout(() => {
       cpuAction(currentPlayerIndex);
       renderAll(false);
@@ -1049,17 +1156,23 @@
     const remaining = getActiveNonFolded();
     if (remaining.length === 1) {
       remaining[0].stack += pot;
-      setStatus(remaining[0].isHuman ? 'Everyone folded. You win the pot.' : remaining[0].name + ' wins uncontested.', remaining[0].isHuman ? 'win' : 'lose');
-      pot = 0;
+      const heroWins = remaining[0].isHuman;
+      setStatus(
+        heroWins ? 'Everyone folded. You scoop the pot. 🎉' : remaining[0].name + ' wins uncontested.',
+        heroWins ? 'win' : 'lose'
+      );
       stage = 'showdown';
+      pot = 0;
       renderAll(true);
+      const outcome = heroWins ? 'win' : 'loss';
+      finalizeHand(outcome, null);
       setButtonsForStage();
+      heroInfoLabel.textContent = 'Tap "Next Hand" to deal again.';
       return;
     }
   }
 
   function doShowdown() {
-    // Evaluate best hand for each active player
     const active = getActiveNonFolded();
     if (active.length === 1) {
       awardPotToRemaining();
@@ -1068,10 +1181,14 @@
 
     let bestScore = null;
     let winners = [];
+    let heroScore = null;
+
     active.forEach(p => {
       const allCards = [...p.cards, ...community];
       const res = evaluateSeven(allCards);
       p.lastHandLabel = scoreToLabel(res.score);
+      if (p.isHuman) heroScore = res.score;
+
       if (!bestScore || compareScores(res.score, bestScore) > 0) {
         bestScore = res.score;
         winners = [p];
@@ -1085,23 +1202,157 @@
       w.stack += share;
     });
 
-    let heroInWinners = winners.some(w => w.isHuman);
+    const heroInWinners = winners.some(w => w.isHuman);
     let text = '';
+    let outcome = 'loss';
+
     if (winners.length === 1) {
-      text = winners[0].isHuman
-        ? 'You win the pot with ' + scoreToLabel(bestScore) + ' 🎉'
-        : winners[0].name + ' wins with ' + scoreToLabel(bestScore) + '.';
+      if (winners[0].isHuman) {
+        text = 'You win the pot with ' + scoreToLabel(bestScore) + ' 🎉';
+        outcome = 'win';
+      } else {
+        text = winners[0].name + ' wins with ' + scoreToLabel(bestScore) + '.';
+        outcome = 'loss';
+      }
     } else {
       text = 'Split pot: ' + winners.map(w => w.isHuman ? 'You' : w.name).join(', ')
         + ' with ' + scoreToLabel(bestScore) + '.';
+      outcome = heroInWinners ? 'tie' : 'loss';
     }
 
     setStatus(text, heroInWinners ? (winners.length === 1 ? 'win' : 'tie') : 'lose');
     pot = 0;
     stage = 'showdown';
     renderAll(true);
+    finalizeHand(outcome, heroScore);
     setButtonsForStage();
     heroInfoLabel.textContent = 'Tap "Next Hand" to keep playing.';
+  }
+
+  // --- STATS / PROGRESSION HELPERS ---
+
+  function loadStats() {
+    try {
+      const raw = localStorage.getItem(STATS_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (typeof parsed.handsPlayed === 'number') stats.handsPlayed = parsed.handsPlayed;
+      if (typeof parsed.handsWon === 'number') stats.handsWon = parsed.handsWon;
+      if (typeof parsed.biggestPotWon === 'number') stats.biggestPotWon = parsed.biggestPotWon;
+      if (typeof parsed.totalChipsWon === 'number') stats.totalChipsWon = parsed.totalChipsWon;
+      if (typeof parsed.totalChipsLost === 'number') stats.totalChipsLost = parsed.totalChipsLost;
+      if (typeof parsed.streak === 'number') stats.streak = parsed.streak;
+      if (typeof parsed.xp === 'number') stats.xp = parsed.xp;
+      stats.achievements = Object.assign({
+        firstWin: false,
+        threeWinStreak: false,
+        bigPot500: false,
+        flushOrBetter: false
+      }, parsed.achievements || {});
+    } catch (e) {
+      // ignore
+    }
+  }
+
+  function saveStats() {
+    try {
+      localStorage.setItem(STATS_KEY, JSON.stringify(stats));
+    } catch (e) {
+      // ignore
+    }
+  }
+
+  function renderStats() {
+    statHandsEl.textContent = stats.handsPlayed;
+    statWinsEl.textContent = stats.handsWon;
+    const winRate = stats.handsPlayed > 0
+      ? Math.round((stats.handsWon / stats.handsPlayed) * 100)
+      : 0;
+    statWinRateEl.textContent = winRate + '%';
+    statBigPotEl.textContent = '$' + stats.biggestPotWon.toFixed(0);
+
+    const level = Math.floor(stats.xp / 100) + 1;
+    const currentLevelXP = stats.xp % 100;
+    statLevelEl.textContent = level;
+    statXPEl.textContent = stats.xp;
+    xpBarFill.style.width = Math.min(100, currentLevelXP) + '%';
+
+    updateStreakLabel();
+
+    achFirstWinEl.classList.toggle('unlocked', stats.achievements.firstWin);
+    achFirstWinEl.classList.toggle('locked', !stats.achievements.firstWin);
+    achThreeStreakEl.classList.toggle('unlocked', stats.achievements.threeWinStreak);
+    achThreeStreakEl.classList.toggle('locked', !stats.achievements.threeWinStreak);
+    achBigPotEl.classList.toggle('unlocked', stats.achievements.bigPot500);
+    achBigPotEl.classList.toggle('locked', !stats.achievements.bigPot500);
+    achFlushPlusEl.classList.toggle('unlocked', stats.achievements.flushOrBetter);
+    achFlushPlusEl.classList.toggle('locked', !stats.achievements.flushOrBetter);
+  }
+
+  function updateStreakLabel() {
+    let text = 'Even';
+    let cls = 'streak-label';
+    if (stats.streak >= 4) {
+      text = 'On Fire 🔥';
+      cls += ' streak-hot';
+    } else if (stats.streak >= 2) {
+      text = 'Heating Up 🙂';
+      cls += ' streak-warm';
+    } else if (stats.streak <= -3) {
+      text = 'Ice Cold 🧊';
+      cls += ' streak-cold';
+    } else if (stats.streak <= -1) {
+      text = 'Cooler 😬';
+      cls += ' streak-cool';
+    }
+    streakLabelEl.textContent = text;
+    streakLabelEl.className = cls;
+  }
+
+  function finalizeHand(outcome, heroScore) {
+    const hero = players[heroIndex];
+    const delta = hero.stack - heroStackBeforeHand;
+
+    stats.handsPlayed++;
+
+    if (outcome === 'win') {
+      stats.handsWon++;
+      stats.streak = stats.streak >= 0 ? stats.streak + 1 : 1;
+    } else if (outcome === 'loss') {
+      stats.streak = stats.streak <= 0 ? stats.streak - 1 : -1;
+    } else if (outcome === 'tie') {
+      stats.streak = 0;
+    }
+
+    if (delta > 0) {
+      stats.totalChipsWon += delta;
+      if (delta > stats.biggestPotWon) stats.biggestPotWon = delta;
+    } else if (delta < 0) {
+      stats.totalChipsLost += -delta;
+    }
+
+    stats.xp += 10;
+    if (outcome === 'win') stats.xp += 15;
+    else if (outcome === 'tie') stats.xp += 5;
+
+    if (!stats.achievements.firstWin && outcome === 'win') {
+      stats.achievements.firstWin = true;
+    }
+    if (!stats.achievements.threeWinStreak && stats.streak >= 3) {
+      stats.achievements.threeWinStreak = true;
+    }
+    if (!stats.achievements.bigPot500 && delta >= 500) {
+      stats.achievements.bigPot500 = true;
+    }
+    if (!stats.achievements.flushOrBetter &&
+        outcome === 'win' &&
+        heroScore &&
+        heroScore.category >= 5) {
+      stats.achievements.flushOrBetter = true;
+    }
+
+    saveStats();
+    renderStats();
   }
 
   // --- BUTTON HANDLERS ---
@@ -1129,6 +1380,7 @@
 
   rebuyBtn.addEventListener('click', () => {
     players[heroIndex].stack = START_STACK;
+    heroStackBeforeHand = START_STACK;
     heroStackLabel.textContent = '$' + START_STACK.toFixed(0);
     bankrollDisplay.textContent = '$' + START_STACK.toFixed(0);
     setStatus('Rebuy complete. Bankroll reset.', '');
@@ -1139,6 +1391,8 @@
   function initGame() {
     initDeck();
     initPlayers();
+    loadStats();
+    renderStats();
     stage = 'idle';
     renderAll(false);
     setButtonsForStage();
